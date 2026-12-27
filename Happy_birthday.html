@@ -3,47 +3,73 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+
     <title>Birthday Cake 🎂</title>
+
     <link rel="stylesheet" href="Happy_birthday.css" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&display=swap"
       rel="stylesheet"
     />
+
     <style>
       #mainTitle {
         font-size: 32px;
-        font-family: 'Pixelify Sans', sans-serif;
+        font-family: "Pixelify Sans", sans-serif;
         margin-bottom: 8px;
       }
 
       #subTitle {
         font-size: 18px;
-        font-family: 'Pixelify Sans', sans-serif;
+        font-family: "Pixelify Sans", sans-serif;
         color: #555;
+        white-space: pre-line;
+      }
+
+      #startButton {
+        padding: 12px 22px;
+        margin: 15px;
+        border: none;
+        border-radius: 8px;
+        background: #ff8fab;
+        color: white;
+        font: 18px "Pixelify Sans", sans-serif;
+        cursor: pointer;
+      }
+
+      #startButton:hover {
+        background: #fb6f92;
       }
     </style>
   </head>
+
   <body>
     <div class="container">
       <div id="birthdayText"></div>
+
+      <button id="startButton">Start Birthday Surprise 🎂</button>
+
       <div class="cake-container">
         <div class="cake" id="cake"></div>
       </div>
     </div>
 
     <script>
-      // Read URL params
       const params = new URLSearchParams(window.location.search);
+
       const name = params.get("name") || "Sysi";
+
       let candleCount = parseInt(params.get("candles")) || 4;
       candleCount = Math.min(Math.max(candleCount, 1), 30);
 
       const birthdayText = document.getElementById("birthdayText");
+
       birthdayText.innerHTML = `
         <div id="mainTitle">Happy Birthday, ${name}!</div>
-        <div id="subTitle">Make a wish and blow candles<3</div>
+        <div id="subTitle">Click the button, then blow the candles 💨</div>
       `;
 
       const cake = document.getElementById("cake");
@@ -54,36 +80,36 @@
         "blue-candle",
         "yellow-candle",
       ];
-      const CAKE_VISUAL_WIDTH = 35;
 
       function createCandles(count) {
         cake.innerHTML = "";
-        const CANDLE_VISUAL_WIDTH = 2;
-        const availableWidth = CAKE_VISUAL_WIDTH;
+
+        const cakeWidth = 35;
         const candlesPerRow = 6;
-        const rowCount = Math.ceil(count / candlesPerRow);
-        const shiftAmount = 4;
 
         for (let i = 0; i < count; i++) {
           const candle = document.createElement("div");
+
           candle.classList.add("candle");
-          const colorClass = colors[Math.floor(Math.random() * colors.length)];
-          candle.classList.add(colorClass);
+
+          const randomColor =
+            colors[Math.floor(Math.random() * colors.length)];
+
+          candle.classList.add(randomColor);
 
           const row = Math.floor(i / candlesPerRow);
-          const col = i % candlesPerRow;
-          const totalCandlesInRow = Math.min(
+          const column = i % candlesPerRow;
+
+          const candlesInRow = Math.min(
             candlesPerRow,
             count - row * candlesPerRow
           );
-          const rowSpacing = availableWidth / (totalCandlesInRow + 1);
 
-          const leftBase = rowSpacing * (col + 1) - CANDLE_VISUAL_WIDTH / 2 + 5;
-          const rowShift = row % 2 === 0 ? 0 : shiftAmount;
+          const spacing = cakeWidth / (candlesInRow + 1);
 
           candle.style.position = "absolute";
           candle.style.top = `${10 + row * 3}px`;
-          candle.style.left = `${leftBase - rowShift + 4}px`;
+          candle.style.left = `${spacing * (column + 1) + 4}px`;
 
           cake.appendChild(candle);
         }
@@ -91,90 +117,121 @@
 
       createCandles(candleCount);
 
-      // === Microphone / Blow Detection ===
       async function startMicDetection() {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({
             audio: true,
           });
-          const audioContext = new (window.AudioContext ||
-            window.webkitAudioContext)();
-          const source = audioContext.createMediaStreamSource(stream);
+
+          const AudioContext =
+            window.AudioContext || window.webkitAudioContext;
+
+          const audioContext = new AudioContext();
+
+          if (audioContext.state === "suspended") {
+            await audioContext.resume();
+          }
+
+          const microphone =
+            audioContext.createMediaStreamSource(stream);
+
           const analyser = audioContext.createAnalyser();
-          analyser.fftSize = 512;
 
-          source.connect(analyser);
+          analyser.fftSize = 2048;
+          analyser.smoothingTimeConstant = 0.2;
 
-          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+          microphone.connect(analyser);
 
-          let blown = false;
+          const data = new Uint8Array(analyser.fftSize);
+
+          let loudFrames = 0;
+          let candlesBlown = false;
 
           function detectBlow() {
-            analyser.getByteFrequencyData(dataArray);
+            analyser.getByteTimeDomainData(data);
 
-            let highFreqSum = 0;
-            let lowFreqSum = 0;
+            let sum = 0;
 
-            const midpoint = dataArray.length / 2;
-
-            for (let i = 0; i < dataArray.length; i++) {
-              if (i < midpoint) {
-                lowFreqSum += dataArray[i];
-              } else {
-                highFreqSum += dataArray[i];
-              }
+            for (let i = 0; i < data.length; i++) {
+              const difference = data[i] - 128;
+              sum += difference * difference;
             }
 
-            const highAvg = highFreqSum / (dataArray.length / 2);
-            const lowAvg = lowFreqSum / (dataArray.length / 2);
+            const volume = Math.sqrt(sum / data.length);
 
-            const ratio = highAvg / (lowAvg + 1);
+            console.log("Microphone volume:", volume);
 
-            const BLOW_RATIO_THRESHOLD = 0.5;
+            /*
+              If blowing is not detected, change 8 to 3.
+              If it detects normal talking, change 8 to 12.
+            */
+            if (volume > 8) {
+              loudFrames++;
+            } else {
+              loudFrames = 0;
+            }
 
-            if (ratio > BLOW_RATIO_THRESHOLD && !blown) {
-              blown = true;
+            if (loudFrames >= 5 && !candlesBlown) {
+              candlesBlown = true;
+
               blowOutCandles();
+
+              stream.getTracks().forEach((track) => track.stop());
+              audioContext.close();
+
+              return;
             }
 
             requestAnimationFrame(detectBlow);
           }
 
           detectBlow();
-        } catch (err) {
-          console.error("Mic access error:", err);
+        } catch (error) {
+          console.error("Microphone error:", error);
+
+          alert(
+            "Microphone access was blocked. Please allow microphone access and try again."
+          );
         }
       }
 
       function blowOutCandles() {
         const candles = document.querySelectorAll(".candle");
+
         candles.forEach((candle) => {
           const delay = Math.random() * 1000;
+
           setTimeout(() => {
-            colors.forEach((color) => {
-              if (candle.classList.contains(color)) {
-                candle.classList.add("blown");
-              }
-            });
+            candle.classList.add("blown");
           }, delay);
         });
 
-        // Update subTitle after short delay
         setTimeout(() => {
           const subTitle = document.getElementById("subTitle");
-          subTitle.textContent = `Yayy! Wishing you the happiest birthday ever my amazing kind intelligent
-           awesome drop-dead gorgeous lovely goddess<3
 
-        I hope I'll be the first again to greet u muehehe, I hope that your day starts amazing and that
-         you enjoy yur special day today:3
-        I'm happy to see you striving and will always be here as your number 1 supporter >:D 
-        I LOVE YOU SO MUCHH!!
+          subTitle.textContent = `Yayy! Wishing you the happiest birthday ever, my amazing, kind, intelligent,
+awesome, drop-dead gorgeous, lovely goddess <3
 
-        I hope we'll spend your birthday together, really miss u so much<3 MWAHH 🎉`;
+I hope I'll be the first again to greet you muehehe.
+I hope your day starts amazingly and that you enjoy your special day today :3
+
+I'm happy to see you striving and will always be here as your number one supporter >:D
+
+I LOVE YOU SO MUCH!! 💖
+
+I hope we'll spend your birthday together.
+I really miss you so much <3 MWAHH 🎉`;
         }, 1200);
       }
 
-      startMicDetection();
+      document
+        .getElementById("startButton")
+        .addEventListener("click", async function () {
+          this.textContent = "Listening... Blow! 💨";
+          this.disabled = true;
+
+          await startMicDetection();
+        });
     </script>
   </body>
 </html>

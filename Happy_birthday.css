@@ -6861,3 +6861,18 @@ body {
     width: 5px;
   }
 }
+
+#startButton {
+  padding: 12px 22px;
+  margin: 15px;
+  border: none;
+  border-radius: 8px;
+  background: #ff8fab;
+  color: white;
+  font: 18px "Pixelify Sans", sans-serif;
+  cursor: pointer;
+}
+
+#startButton:hover {
+  background: #fb6f92;
+}
